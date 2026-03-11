@@ -1,0 +1,22 @@
+PyOpenGL==3.1.7
+pandas
+omegaconf
+igraph
+networkx<3.0
+pyrender
+pymeshlab
+trimesh
+lightning
+tqdm
+scikit-learn
+natsort
+numpy==1.26.4
+torch==2.3.1
+torchvision==0.18.1
+torchtyping
+matplotlib
+opencv-python
+transformers
+
+# Install PyOpenGL==3.1.7 if pyrender errors
+# Install SAM2 with --no-build-isolation flag if build errors
