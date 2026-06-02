@@ -1,24 +1,18 @@
-import glob
-import json
-import os
 import copy
 from pathlib import Path
-from collections import defaultdict
-
 import numpy as np
 import pymeshlab
 import trimesh
 import networkx as nx
 import igraph
-from numpy.random import RandomState
 from trimesh.base import Trimesh, Scene
 from sklearn.mixture import GaussianMixture
 from tqdm import tqdm
 from omegaconf import OmegaConf
 
 from samesh.data.common import NumpyTensor
-from samesh.data.loaders import scene2mesh, read_mesh
-from samesh.utils.mesh import duplicate_verts
+from samesh.data.loaders import scene2mesh, read_mesh, save_segmentation
+from samesh.utils.mesh import duplicate_verts, find_connected_components, colormap_mesh_faces
 
 
 EPSILON = 1e-20
@@ -172,10 +166,7 @@ def colormap_partition(mesh: Trimesh, partition: NumpyTensor['f']) -> Trimesh:
     """
     """
     assert len(mesh.faces) == len(partition)
-    palette = RandomState(0).randint(0, 255, (np.max(partition) + 1, 3)) # must init every time to get same colors
-    mesh = duplicate_verts(mesh) # needed to prevent face color interpolation
-    mesh.visual.face_colors = palette[partition]
-    return mesh
+    return colormap_mesh_faces(mesh, partition)
 
 
 def shape_diameter_function(mesh: Trimesh, norm=True, alpha=4, rays=64, cone_amplitude=120) -> NumpyTensor['f']:
@@ -223,39 +214,12 @@ def partition_faces(mesh: Trimesh, num_components: int, _lambda: float, smooth=T
 def partition2label(mesh: Trimesh, partition: NumpyTensor['f']) -> NumpyTensor['f']:
     """
     """
-    edges = trimesh.graph.face_adjacency(mesh=mesh)
-    graph = defaultdict(set)
-    for face1, face2 in edges:
-        graph[face1].add(face2)
-        graph[face2].add(face1)
-    labels = set(list(np.unique(partition)))
-    
-    components = []
-    visited = set()
-
-    def dfs(source: int):
-        stack = [source]
-        components.append({source})
-        visited.add(source)
-        
-        while stack:
-            node = stack.pop()
-            for adj in graph[node]:
-                if adj not in visited and partition[adj] == partition[node]:
-                    stack.append(adj)
-                    components[-1].add(adj)
-                    visited.add(adj)
-
-    for face in range(len(mesh.faces)):
-        if face not in visited:
-            dfs(face)
+    components = find_connected_components(mesh, partition)
 
     partition_output = np.zeros_like(partition)
-    label_total = 0
-    for component in components:
+    for label_total, component in enumerate(components):
         for face in component:
             partition_output[face] = label_total
-        label_total += 1
     return partition_output
 
 
@@ -273,25 +237,13 @@ def segment_mesh_sdf(filename: Path | str, config: OmegaConf, extension='glb') -
     partition_disconnected = partition2label(mesh, partition)
     faces2label = {int(i): int(partition_disconnected[i]) for i in range(len(partition_disconnected))}
 
-    os.makedirs(config.output, exist_ok=True)
     mesh_colored = colormap_partition(mesh, partition_disconnected)
-    mesh_colored.export        (f'{config.output}/{filename.stem}_segmented.{extension}')
-    json.dump(faces2label, open(f'{config.output}/{filename.stem}_face2label.json', 'w'))
+    save_segmentation(config.output, filename.stem, mesh_colored, faces2label, extension)
     return mesh_colored
     
 
 if __name__ == '__main__':
-    import glob
-    from natsort import natsorted
-
-    def read_filenames(pattern: str):
-        """
-        """
-        filenames = glob.glob(pattern)
-        filenames = map(Path, filenames)
-        filenames = natsorted(list(set(filenames)))
-        print('Segmenting ', len(filenames), ' meshes')
-        return filenames
+    from samesh.data.loaders import read_filenames
 
     filenames = read_filenames('/home/gtangg12/data/samesh/backflip-benchmark-remeshed-processed/*.glb')
     #filenames = [Path('/home/gtangg12/data/samesh.backflip-benchmark-remeshed-processed/jacket.glb')]

@@ -9,52 +9,29 @@ from samesh.data.common import NumpyTensor
 SHADERS_PATH = os.path.join(os.path.dirname(__file__), 'shaders')
 
 
-class NormalShaderCache:
-    """
-    """
-    def __init__(self):
+class ShaderCache:
+    def __init__(self, shader_name: str):
         self.program = None
+        self.vert_path = f'{SHADERS_PATH}/{shader_name}.vert'
+        self.frag_path = f'{SHADERS_PATH}/{shader_name}.frag'
 
     def get_program(self, vertex_shader, fragment_shader, geometry_shader=None, defines=None):
-        """
-        """
         self.program = self.program or pyrender.shader_program.ShaderProgram(
-            f'{SHADERS_PATH}/normal.vert', 
-            f'{SHADERS_PATH}/normal.frag',
-            defines=defines
+            self.vert_path, self.frag_path, defines=defines
         )
         return self.program
 
 
-class BarycentricShaderCache:
-    """
-    """
+class NormalShaderCache(ShaderCache):
     def __init__(self):
-        self.program = None
-
-    def get_program(self, vertex_shader, fragment_shader, geometry_shader=None, defines=None):
-        """
-        """
-        self.program = self.program or pyrender.shader_program.ShaderProgram(
-            f'{SHADERS_PATH}/barycentric.vert', 
-            f'{SHADERS_PATH}/barycentric.frag',
-            defines=defines
-        )
-        return self.program
+        super().__init__('normal')
 
 
-class FaceidShaderCache:
-    """
-    """
+class BarycentricShaderCache(ShaderCache):
     def __init__(self):
-        self.program = None
+        super().__init__('barycentric')
 
-    def get_program(self, vertex_shader, fragment_shader, geometry_shader=None, defines=None):
-        """
-        """
-        self.program = self.program or pyrender.shader_program.ShaderProgram(
-            f'{SHADERS_PATH}/faceid.vert', 
-            f'{SHADERS_PATH}/faceid.frag',
-            defines=defines
-        )
-        return self.program
+
+class FaceidShaderCache(ShaderCache):
+    def __init__(self):
+        super().__init__('faceid')

@@ -18,33 +18,16 @@ from tqdm import tqdm
 from natsort import natsorted
 
 from samesh.data.common import NumpyTensor
-from samesh.data.loaders import read_scene, remove_texture, scene2mesh
+from samesh.data.loaders import read_scene, remove_texture, scene2mesh, save_segmentation
 from samesh.renderer.renderer import Renderer, render_multiview, colormap_faces, colormap_norms
 from samesh.models.sam import SamModel, Sam2Model, combine_bmasks, colormap_mask, remove_artifacts, point_grid_from_mask
 from samesh.utils.cameras import *
-from samesh.utils.mesh import duplicate_verts
+from samesh.utils.mesh import duplicate_verts, build_face_adjacency_graph, find_connected_components, colormap_mesh_faces
 from samesh.models.shape_diameter_function import *
 
 
 def colormap_faces_mesh(mesh: Trimesh, face2label: dict[int, int], background=np.array([0, 0, 0])) -> Trimesh:
-    """
-    """
-    label_max = max(face2label.values())
-    palette = RandomState(0).randint(0, 255, (label_max + 1, 3)) # +1 for unlabeled faces
-    palette[0] = background
-    mesh = duplicate_verts(mesh) # needed to prevent face color interpolation
-    faces_colored = set()
-    for face, label in face2label.items():
-        mesh.visual.face_colors[face, :3] = palette[label]
-        faces_colored.add(face)
-    #print(np.unique(mesh.visual.face_colors, axis=0, return_counts=True))
-    '''
-    for face in range(len(mesh.faces)):
-        if face not in faces_colored:
-            mesh.visual.face_colors[face, :3] = background
-            print('Unlabeled face ', face)
-    '''
-    return mesh
+    return colormap_mesh_faces(mesh, face2label, background=background)
 
 
 def norms_mask(norms: NumpyTensor['h w 3'], cam2world: NumpyTensor['4 4'], threshold=0.0) -> NumpyTensor['h w 3']:
@@ -192,11 +175,7 @@ class SamModelMesh(nn.Module):
         self.renderer.set_camera()
 
         if mesh_graph:
-            self.mesh_edges = trimesh.graph.face_adjacency(mesh=self.renderer.tmesh)
-            self.mesh_graph = defaultdict(set)
-            for face1, face2 in self.mesh_edges:
-                self.mesh_graph[face1].add(face2)
-                self.mesh_graph[face2].add(face1)
+            self.mesh_edges, self.mesh_graph = build_face_adjacency_graph(self.renderer.tmesh)
 
     def render(self, scene: Scene, visualize_path=None) -> dict[str, NumpyTensor]:
         """
@@ -586,28 +565,9 @@ class SamModelMesh(nn.Module):
         return face2label_consistent, self.renderer.tmesh
 
     def label_components(self, face2label: dict) -> list[set]:
-        """
-        """
-        components = []
-        visited = set()
-
-        def dfs(source: int):
-            stack = [source]
-            components.append({source})
-            visited.add(source)
-            
-            while stack:
-                node = stack.pop()
-                for adj in self.mesh_graph[node]:
-                    if adj not in visited and adj in face2label and face2label[adj] == face2label[node]:
-                        stack.append(adj)
-                        components[-1].add(adj)
-                        visited.add(adj)
-
-        for face in range(len(self.renderer.tmesh.faces)):
-            if face not in visited and face in face2label:
-                dfs(face)
-        return components
+        return find_connected_components(
+            self.renderer.tmesh, face2label, graph=self.mesh_graph
+        )
 
 
 def segment_mesh(filename: Path | str, config: OmegaConf, visualize=False, extension='glb', target_labels=None, texture=False) -> Trimesh:
@@ -628,26 +588,13 @@ def segment_mesh(filename: Path | str, config: OmegaConf, visualize=False, exten
     visualize_path = f'{config.output}/{filename.stem}_visualized' if visualize else None
     faces2label, _ = model(tmesh, visualize_path=visualize_path, target_labels=target_labels)
 
-    # colormap and save mesh
-    os.makedirs(config.output, exist_ok=True)
     tmesh_colored = colormap_faces_mesh(tmesh, faces2label)
-    tmesh_colored.export       (f'{config.output}/{filename.stem}_segmented.{extension}')
-    json.dump(faces2label, open(f'{config.output}/{filename.stem}_face2label.json', 'w'))
+    save_segmentation(config.output, filename.stem, tmesh_colored, faces2label, extension)
     return tmesh_colored
 
 
 if __name__ == '__main__':
-    import glob
-    from natsort import natsorted
-
-    def read_filenames(pattern: str):
-        """
-        """
-        filenames = glob.glob(pattern)
-        filenames = map(Path, filenames)
-        filenames = natsorted(list(set(filenames)))
-        print('Segmenting ', len(filenames), ' meshes')
-        return filenames
+    from samesh.data.loaders import read_filenames
 
     filenames = read_filenames('/home/gtangg12/data/samesh/backflip-benchmark-remeshed-processed/*.glb')
     config = OmegaConf.load('/home/gtangg12/samesh/configs/mesh_segmentation.yaml')

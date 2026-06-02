@@ -1,5 +1,8 @@
+from collections import defaultdict
+
 import numpy as np
 import trimesh
+from numpy.random import RandomState
 from trimesh.base import Trimesh, Scene
 
 from samesh.data.common import NumpyTensor, TorchTensor
@@ -115,6 +118,81 @@ def norm_scene(scene: Scene) -> Scene:
         geom.vertices /= extent
         geom.vertices *= (1 - 1e-3)
     return scene
+
+
+def build_face_adjacency_graph(mesh: Trimesh) -> tuple[NumpyTensor, dict[int, set[int]]]:
+    edges = trimesh.graph.face_adjacency(mesh=mesh)
+    graph = defaultdict(set)
+    for face1, face2 in edges:
+        graph[face1].add(face2)
+        graph[face2].add(face1)
+    return edges, graph
+
+
+def find_connected_components(
+    mesh: Trimesh,
+    face_labels: dict[int, int] | NumpyTensor,
+    graph: dict[int, set[int]] | None = None,
+) -> list[set[int]]:
+    if graph is None:
+        _, graph = build_face_adjacency_graph(mesh)
+
+    is_array = isinstance(face_labels, np.ndarray)
+
+    components = []
+    visited: set[int] = set()
+
+    def dfs(source: int):
+        stack = [source]
+        comp = {source}
+        visited.add(source)
+        while stack:
+            node = stack.pop()
+            node_label = face_labels[node] if is_array else face_labels.get(node)
+            for adj in graph[node]:
+                if adj in visited:
+                    continue
+                adj_label = face_labels[adj] if is_array else face_labels.get(adj)
+                if adj_label is None:
+                    continue
+                if adj_label == node_label:
+                    stack.append(adj)
+                    comp.add(adj)
+                    visited.add(adj)
+        components.append(comp)
+
+    for face in range(len(mesh.faces)):
+        if face in visited:
+            continue
+        if is_array or face in face_labels:
+            dfs(face)
+
+    return components
+
+
+def random_color_palette(n: int, background: NumpyTensor = np.array([0, 0, 0]), seed: int = 0) -> NumpyTensor:
+    palette = RandomState(seed).randint(0, 255, (n, 3))
+    palette[0] = background
+    return palette
+
+
+def colormap_mesh_faces(
+    mesh: Trimesh,
+    face_labels: dict[int, int] | NumpyTensor,
+    background: NumpyTensor = np.array([0, 0, 0]),
+) -> Trimesh:
+    if isinstance(face_labels, np.ndarray):
+        num_labels = int(np.max(face_labels)) + 1
+    else:
+        num_labels = max(face_labels.values()) + 1
+    palette = random_color_palette(num_labels + 1, background=background)
+    mesh = duplicate_verts(mesh)
+    if isinstance(face_labels, np.ndarray):
+        mesh.visual.face_colors[:, :3] = palette[face_labels][:, :3]
+    else:
+        for face, label in face_labels.items():
+            mesh.visual.face_colors[face, :3] = palette[label]
+    return mesh
 
 
 # if __name__ == "__main__":

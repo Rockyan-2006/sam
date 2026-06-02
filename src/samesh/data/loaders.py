@@ -1,8 +1,12 @@
+import glob
+import json
+import os
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import trimesh
+from natsort import natsorted
 from trimesh.base import Trimesh, ColorVisuals, Scene
 
 from samesh.data.common import NumpyTensor
@@ -107,6 +111,28 @@ def read_scene(filename: Path, norm=False) -> Scene | None:
     if norm:
         source = norm_scene(source)
     return source
+
+
+def save_segmentation(
+    output_dir: Path | str,
+    filename_stem: str,
+    mesh_colored: Trimesh,
+    faces2label: dict[int, int],
+    extension: str = 'glb',
+) -> None:
+    output_dir = Path(output_dir)
+    os.makedirs(output_dir, exist_ok=True)
+    mesh_colored.export(str(output_dir / f'{filename_stem}_segmented.{extension}'))
+    with open(output_dir / f'{filename_stem}_face2label.json', 'w') as f:
+        json.dump(faces2label, f)
+
+
+def read_filenames(pattern: str) -> list[Path]:
+    filenames = glob.glob(pattern)
+    filenames = list(set(map(Path, filenames)))
+    filenames = natsorted(filenames)
+    print('Found', len(filenames), 'files')
+    return filenames
 
 
 if __name__ == '__main__':
