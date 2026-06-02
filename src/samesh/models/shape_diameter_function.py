@@ -189,11 +189,14 @@ def shape_diameter_function(mesh: Trimesh, norm=True, alpha=4, rays=64, cone_amp
     sdf_values = meshset.current_mesh().face_scalar_array()
     sdf_values[np.isnan(sdf_values)] = 0
     if norm:
-        # normalize and smooth shape diameter function values
-        min = sdf_values.min()
-        max = sdf_values.max()
-        sdf_values = (sdf_values - min) / (max - min)
-        sdf_values = np.log(sdf_values * alpha + 1) / np.log(alpha + 1)
+        sdf_min = sdf_values.min()
+        sdf_max = sdf_values.max()
+        sdf_range = sdf_max - sdf_min
+        if sdf_range < EPSILON:
+            sdf_values = np.zeros_like(sdf_values)
+        else:
+            sdf_values = (sdf_values - sdf_min) / sdf_range
+            sdf_values = np.log(sdf_values * alpha + 1) / np.log(alpha + 1)
     return sdf_values
 
 
@@ -276,7 +279,8 @@ def segment_mesh_sdf(filename: Path | str, config: OmegaConf, extension='glb') -
     os.makedirs(config.output, exist_ok=True)
     mesh_colored = colormap_partition(mesh, partition_disconnected)
     mesh_colored.export        (f'{config.output}/{filename.stem}_segmented.{extension}')
-    json.dump(faces2label, open(f'{config.output}/{filename.stem}_face2label.json', 'w'))
+    with open(f'{config.output}/{filename.stem}_face2label.json', 'w') as f:
+        json.dump(faces2label, f)
     return mesh_colored
     
 

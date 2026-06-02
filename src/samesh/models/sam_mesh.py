@@ -71,12 +71,10 @@ def load_items(path: Path) -> dict[str, list]:
         'norms_masked': [np.load(path / f'norms_mask_{i}.npy') for i in range(len(filenames))],
         'poses':  np.load(path / 'poses.npy')
     }
-    try:
-        filenames = list(path.glob('sdf_*.png'))
-        filenames = natsorted(filenames, key=lambda x: int(x.stem.split('_')[-1]))
-        items['sdf'] = list(map(Image.open, filenames))
-    except FileNotFoundError:
-        pass
+    sdf_filenames = list(path.glob('sdf_*.png'))
+    if sdf_filenames:
+        sdf_filenames = natsorted(sdf_filenames, key=lambda x: int(x.stem.split('_')[-1]))
+        items['sdf'] = list(map(Image.open, sdf_filenames))
     return items
 
 
@@ -632,7 +630,8 @@ def segment_mesh(filename: Path | str, config: OmegaConf, visualize=False, exten
     os.makedirs(config.output, exist_ok=True)
     tmesh_colored = colormap_faces_mesh(tmesh, faces2label)
     tmesh_colored.export       (f'{config.output}/{filename.stem}_segmented.{extension}')
-    json.dump(faces2label, open(f'{config.output}/{filename.stem}_face2label.json', 'w'))
+    with open(f'{config.output}/{filename.stem}_face2label.json', 'w') as f:
+        json.dump(faces2label, f)
     return tmesh_colored
 
 

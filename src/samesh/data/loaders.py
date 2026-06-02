@@ -58,10 +58,8 @@ def scene2scene_no_transform(scene: Scene) -> Scene:
 
 
 def scene2mesh(scene: Scene, process=True) -> Trimesh:
-    """
-    """
     if len(scene.geometry) == 0:
-        mesh = None  # empty scene
+        raise ValueError("Cannot convert empty scene (no geometry) to mesh.")
     else:
         data = []
         for name, geom in scene.geometry.items():
@@ -79,7 +77,7 @@ def scene2mesh(scene: Scene, process=True) -> Trimesh:
     return mesh
 
 
-def read_mesh(filename: Path, norm=False, process=True) -> Trimesh | None:
+def read_mesh(filename: Path, norm=False, process=True) -> Trimesh:
     """
     Read/convert a possible scene to mesh. 
     
@@ -91,15 +89,18 @@ def read_mesh(filename: Path, norm=False, process=True) -> Trimesh | None:
 
     if isinstance(source, trimesh.Scene):
         mesh = scene2mesh(source, process=process)
-    else:
-        assert(isinstance(source, trimesh.Trimesh))
+    elif isinstance(source, trimesh.Trimesh):
         mesh = source
+    else:
+        raise TypeError(
+            f"Expected Trimesh or Scene from '{filename}', got {type(source).__name__}"
+        )
     if norm:
         mesh = norm_mesh(mesh)
     return mesh
 
 
-def read_scene(filename: Path, norm=False) -> Scene | None:
+def read_scene(filename: Path, norm=False) -> Scene:
     """
     """
     source = trimesh.load(filename)

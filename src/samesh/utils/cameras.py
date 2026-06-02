@@ -3,6 +3,7 @@ import torch
 import torch.nn.functional as F
 
 from samesh.data.common import NumpyTensor, TorchTensor
+from samesh.utils import polyhedra
 from samesh.utils.polyhedra import *
 
 
@@ -69,7 +70,13 @@ def sample_view_matrices_polyhedra(polygon: str, radius: float, lookat_position:
     """
     Sample view matrices according to a polygon with given radius.
     """
-    camera_position = torch.from_numpy(eval(polygon)(**kwargs)) * radius
+    polygon_fn = getattr(polyhedra, polygon, None)
+    if polygon_fn is None:
+        raise ValueError(
+            f"Unknown polygon '{polygon}'. "
+            f"Available: {[n for n in dir(polyhedra) if not n.startswith('_') and callable(getattr(polyhedra, n))]}"
+        )
+    camera_position = torch.from_numpy(polygon_fn(**kwargs)) * radius
     return view_matrix(
         camera_position.to(lookat_position.device) + lookat_position,
         lookat_position,
