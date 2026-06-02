@@ -3,7 +3,26 @@ import torch
 import torch.nn.functional as F
 
 from samesh.data.common import NumpyTensor, TorchTensor
-from samesh.utils.polyhedra import *
+from samesh.utils.polyhedra import (
+    tetrahedron,
+    octohedron,
+    cube,
+    icosahedron,
+    dodecahedron,
+    standard,
+    swirl,
+)
+
+
+POLYHEDRA_REGISTRY = {
+    'tetrahedron': tetrahedron,
+    'octohedron': octohedron,
+    'cube': cube,
+    'icosahedron': icosahedron,
+    'dodecahedron': dodecahedron,
+    'standard': standard,
+    'swirl': swirl,
+}
 
 
 HomogeneousTransform = NumpyTensor['b... 4 4'] | TorchTensor['b... 4 4']
@@ -69,7 +88,12 @@ def sample_view_matrices_polyhedra(polygon: str, radius: float, lookat_position:
     """
     Sample view matrices according to a polygon with given radius.
     """
-    camera_position = torch.from_numpy(eval(polygon)(**kwargs)) * radius
+    if polygon not in POLYHEDRA_REGISTRY:
+        raise ValueError(
+            f"Unknown polygon '{polygon}'. "
+            f"Must be one of: {sorted(POLYHEDRA_REGISTRY.keys())}"
+        )
+    camera_position = torch.from_numpy(POLYHEDRA_REGISTRY[polygon](**kwargs)) * radius
     return view_matrix(
         camera_position.to(lookat_position.device) + lookat_position,
         lookat_position,
