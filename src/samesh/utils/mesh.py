@@ -20,16 +20,15 @@ def duplicate_verts(mesh: Trimesh) -> Trimesh:
     faces = np.arange(0, verts.shape[0])
     faces = faces.reshape(-1, 3)
     
-    # 处理不同类型的visual对象
     face_colors = None
     if hasattr(mesh.visual, 'face_colors'):
         face_colors = mesh.visual.face_colors
-    elif hasattr(mesh.visual, 'to_color') and mesh.visual.to_color() is not None:
-        # 对于纹理mesh，尝试转换为颜色
+    elif hasattr(mesh.visual, 'to_color'):
         try:
-            face_colors = mesh.visual.to_color().face_colors
-        except:
-            # 如果转换失败，使用默认颜色
+            color_visual = mesh.visual.to_color()
+            if color_visual is not None:
+                face_colors = color_visual.face_colors
+        except (ValueError, AttributeError):
             face_colors = None
     
     return Trimesh(vertices=verts, faces=faces, face_colors=face_colors, process=False)
@@ -111,6 +110,8 @@ def norm_scene(scene: Scene) -> Scene:
     for geom in scene.geometry.values():
         geom.vertices -= centroid
     extent = np.abs(concat_scene_vertices(scene)).max()
+    if extent < 1e-8:
+        return scene
     for geom in scene.geometry.values():
         geom.vertices /= extent
         geom.vertices *= (1 - 1e-3)

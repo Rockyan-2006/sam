@@ -158,12 +158,12 @@ def main():
     # 检查dataset目录是否存在
     if not os.path.exists(args.dataset_dir):
         print(f"错误: dataset目录不存在: {args.dataset_dir}")
-        return
+        sys.exit(1)
     
     # 检查配置文件是否存在
     if not os.path.exists(args.config):
         print(f"错误: 配置文件不存在: {args.config}")
-        return
+        sys.exit(1)
     
     # 创建输出目录
     os.makedirs(args.output, exist_ok=True)

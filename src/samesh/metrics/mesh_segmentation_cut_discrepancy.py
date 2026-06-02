@@ -5,14 +5,13 @@ import igraph
 from samesh.data.common import *
 
 
-def compute_cut_discrepancy(mesh: trimesh.Trimesh, s1: NumpyTensor['f'], s2: NumpyTensor['f']) -> float:
+def compute_cut_discrepancy(mesh: trimesh.Trimesh, s1: NumpyTensor['f'], s2: NumpyTensor['f']) -> float | None:
     """
     """
     cut1 = _get_cut_vertex(mesh, s1)
     cut2 = _get_cut_vertex(mesh, s2)
-    if len(cut1) == 0 or \
-       len(cut2) == 0: # Undefined for empty cuts
-        return 0
+    if len(cut1) == 0 or len(cut2) == 0:
+        return None  # undefined for empty cuts
     d12 = _compute_distance_cuts(mesh, cut1, cut2)
     d21 = _compute_distance_cuts(mesh, cut2, cut1)
     cd = (d12.sum() + d21.sum()) / (len(d12) + len(d21)) # same bug as in SegEval's original code
